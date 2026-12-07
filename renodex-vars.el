@@ -20,6 +20,8 @@
 (declare-function renodex-start-emulation "renodex-monitor")
 (declare-function renodex-pause-emulation "renodex-monitor")
 (declare-function renodex-quit "renodex-process")
+(declare-function renodex-uart-terminal "renodex-extras")
+(declare-function renodex-status "renodex-extras")
 
 (defcustom renodex-program "renode"
   "Name or path of the Renode executable."
@@ -71,6 +73,8 @@
     (define-key map (kbd "C-c C-R x") #'renodex-start-emulation)
     (define-key map (kbd "C-c C-R p") #'renodex-pause-emulation)
     (define-key map (kbd "C-c C-R q") #'renodex-quit)
+    (define-key map (kbd "C-c C-R u") #'renodex-uart-terminal)
+    (define-key map (kbd "C-c C-R d") #'renodex-status)
     map)
   "Keymap shared by all renodex major modes.")
 

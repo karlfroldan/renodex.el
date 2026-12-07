@@ -6,6 +6,9 @@
 ;; (renode --disable-gui -P PORT).  Telnet IAC negotiation bytes are
 ;; stripped in the process filter; CR characters are removed so prompts
 ;; like "(monitor) " and "(machine-0) " are recognized by comint.
+;;
+;; `renodex-monitor-eval' sends a command and returns its output, which is
+;; how the extras (UART terminal, status dashboard) query the Monitor.
 
 ;;; Code:
 
@@ -18,8 +21,19 @@
 (defvar renodex--command-history nil
   "Minibuffer history for `renodex-send-command'.")
 
-(defconst renodex-monitor-prompt-regexp "^(\\(monitor\\|[^()\n]+\\)) $"
-  "Regexp matching a Renode Monitor prompt.")
+(defvar renodex--eval-waiting nil
+  "Non-nil while `renodex-monitor-eval' waits for the next prompt.")
+
+(defvar renodex--eval-start nil
+  "Buffer position where the current `renodex-monitor-eval' started.")
+
+(defconst renodex-monitor-prompt-core-regexp
+  "(\\(monitor\\|[^()\n]+\\)) "
+  "Regexp matching a Renode Monitor prompt without line anchors.")
+
+(defconst renodex-monitor-prompt-regexp
+  (concat "^" renodex-monitor-prompt-core-regexp "$")
+  "Regexp matching a Renode Monitor prompt at the start of a line.")
 
 (defun renodex-monitor-process ()
   "Return the live Monitor process, or nil."
@@ -28,42 +42,65 @@
        renodex--monitor-process))
 
 (defun renodex--clean-output (string)
-  "Strip telnet IAC bytes and CR characters from raw process output STRING."
-  (let* ((raw (if (multibyte-string-p string)
-                  (encode-coding-string string 'utf-8-unix)
-                string))
-         (raw (replace-regexp-in-string "\xff[\xfb\xfc\xfd\xfe]." "" raw))
-         (raw (replace-regexp-in-string "\xff." "" raw))
-         (text (decode-coding-string raw 'utf-8-unix)))
-    (string-replace "\r" "" text)))
+  "Strip telnet IAC sequences and CR characters from decoded output STRING.
+The socket uses utf-8 coding, so undecodable IAC bytes arrive as raw-byte
+characters and are matched with the [\x80-\xff] ranges."
+  (string-replace
+   "\r" ""
+   (replace-regexp-in-string
+    "[\x80-\xff]." ""
+    (replace-regexp-in-string "[\x80-\xff][\xfb-\xfe]." "" string))))
 
-(defun renodex--monitor-filter (proc string)
+(defun renodex--socket-filter (proc string)
+  "Process filter for Renode socket connections: clean output, insert it
+via comint, and wake up `renodex-monitor-eval' when a prompt arrives."
   (let ((clean (renodex--clean-output string)))
     (unless (string-empty-p clean)
-      (comint-output-filter proc clean))))
+      (comint-output-filter proc clean)))
+  (when (and renodex--eval-waiting renodex--eval-start
+             (eq proc renodex--monitor-process)
+             (buffer-live-p (process-buffer proc)))
+    (with-current-buffer (process-buffer proc)
+      (save-excursion
+        (goto-char (process-mark proc))
+        (when (re-search-backward
+               (concat "^" renodex-monitor-prompt-core-regexp "$")
+               renodex--eval-start t)
+          (when (string-match-p
+                 "\\`[ \t\n]*\\'"
+                 (buffer-substring-no-properties
+                  (line-end-position) (process-mark proc)))
+            (setq renodex--eval-waiting nil)))))))
 
-(defun renodex--monitor-sentinel (proc _event)
+(defun renodex--socket-sentinel (proc _event)
   (when (eq proc renodex--monitor-process)
     (setq renodex--monitor-process nil))
   (when (memq (process-status proc) '(exit signal))
-    (message "Renode Monitor connection closed")))
+    (message "Renode socket connection closed")))
+
+(defun renodex--open-socket-comint (name buffer port mode)
+  "Open a comint buffer BUFFER connected to 127.0.0.1:PORT and enable MODE.
+NAME is the process name.  Return the network process."
+  (let* ((buf (get-buffer-create buffer))
+         (proc (open-network-stream name buf "127.0.0.1" port
+                                    :coding 'utf-8-unix)))
+    (with-current-buffer buf
+      (unless (derived-mode-p mode)
+        (funcall mode))
+      (let ((inhibit-read-only t))
+        (erase-buffer))
+      (set-process-filter proc #'renodex--socket-filter)
+      (set-process-sentinel proc #'renodex--socket-sentinel)
+      (set-marker (process-mark proc) (point-max)))
+    proc))
 
 (defun renodex-monitor-connect (&optional port)
   "Connect to the Renode Monitor on 127.0.0.1:PORT (default `renodex-port')."
   (interactive)
-  (let* ((buffer (get-buffer-create "*renodex-monitor*"))
-         (proc (open-network-stream "renodex-monitor" buffer "127.0.0.1"
-                                    (or port renodex-port) :coding 'binary)))
-    (setq renodex--monitor-process proc)
-    (with-current-buffer buffer
-      (unless (derived-mode-p 'renodex-monitor-mode)
-        (renodex-monitor-mode))
-      (let ((inhibit-read-only t))
-        (erase-buffer))
-      (set-process-filter proc #'renodex--monitor-filter)
-      (set-process-sentinel proc #'renodex--monitor-sentinel)
-      (set-marker (process-mark proc) (point-max)))
-    proc))
+  (setq renodex--monitor-process
+        (renodex--open-socket-comint "renodex-monitor" "*renodex-monitor*"
+                                     (or port renodex-port)
+                                     'renodex-monitor-mode)))
 
 (define-derived-mode renodex-monitor-mode comint-mode "Renodex monitor"
   "Comint mode for the Renode Monitor socket.
@@ -81,6 +118,36 @@
     (unless proc
       (user-error "Not connected to a Renode Monitor; run M-x renodex-start"))
     (comint-send-string proc (concat string "\n"))))
+
+(defun renodex-monitor-eval (command &optional timeout)
+  "Send COMMAND to the Monitor and return its output as a string.
+The echoed command line and the trailing prompt are stripped.
+TIMEOUT (default 5 seconds) bounds the wait for the next prompt."
+  (let ((proc (renodex-monitor-process)))
+    (unless proc
+      (user-error "Not connected to a Renode Monitor; run M-x renodex-start"))
+    (with-current-buffer (process-buffer proc)
+      (let ((renodex--eval-waiting t)
+            (start (marker-position (process-mark proc)))
+            (renodex--eval-start (marker-position (process-mark proc))))
+        (renodex-monitor-send-string command)
+        (with-timeout ((or timeout 5.0)
+                       (setq renodex--eval-waiting nil)
+                       (error "renodex: timeout waiting for Monitor response to %S"
+                              command))
+          (while renodex--eval-waiting
+            (sit-for 0.05)))
+        (let ((raw (buffer-substring-no-properties start (process-mark proc))))
+          (string-trim
+           (replace-regexp-in-string
+            (concat renodex-monitor-prompt-core-regexp "[ \t\n]*\\'")
+            ""
+            (replace-regexp-in-string
+             (concat "\\`" renodex-monitor-prompt-core-regexp)
+             ""
+             (replace-regexp-in-string
+              (concat "\\(?:^\\|\n\\)" (regexp-quote command) "[ \t]*\n?")
+              "" raw)))))))))
 
 (defun renodex-send-command (command)
   "Send COMMAND to the Renode Monitor."

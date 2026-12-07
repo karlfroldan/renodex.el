@@ -121,8 +121,12 @@
   (should-not (string-match-p renodex-monitor-prompt-regexp "[INFO] log line")))
 
 (ert-deftest renodex-test-clean-output ()
-  (should (equal (renodex--clean-output "\xff\xfd\x00\xff\xfb\x01Renode, version 1.16.1\r\n\r\n(monitor) ")
-                 "Renode, version 1.16.1\n\n(monitor) ")))
+  (let ((raw (concat (decode-coding-string
+                      (unibyte-string 255 253 0 255 251 1 255 251 3 255 252 34)
+                      'utf-8-unix)
+                     "Renode, version 1.16.1\r\n\r\n(monitor) ")))
+    (should (equal (renodex--clean-output raw)
+                   "Renode, version 1.16.1\n\n(monitor) "))))
 
 ;;; REPL indentation
 
@@ -135,6 +139,26 @@
     (insert "size: 0x1000\n")
     (indent-for-tab-command)
     (should (eq (current-indentation) 4))))
+
+;;; Extras: parsing and keybindings
+
+(ert-deftest renodex-test-parse-peripherals ()
+  (let ((output "Available peripherals:\n\n  sysbus (SystemBus)\n  │   \n  ├── clint (CoreLevelInterruptor)\n  │       <0x44000000, 0x4400FFFF>\n  ├── uart (MiV_CoreUART)\n  │       <0x70001000, 0x70001017>\n  └── timer0 (MiV_CoreTimer)\n"))
+    (should (equal (renodex--parse-peripherals output)
+                   '(("clint" . "CoreLevelInterruptor")
+                     ("uart" . "MiV_CoreUART")
+                     ("timer0" . "MiV_CoreTimer"))))))
+
+(ert-deftest renodex-test-parse-machines ()
+  (let ((output "Current machine: machine-0\nAvailable machines:\n\t0: machine-0 [Mi-V]\n\t1: machine-1 \n"))
+    (should (equal (renodex--parse-machines output)
+                   '((0 . "machine-0") (1 . "machine-1"))))))
+
+(ert-deftest renodex-test-extras-keymap ()
+  (should (eq (lookup-key renodex-mode-map (kbd "C-c C-R u"))
+              #'renodex-uart-terminal))
+  (should (eq (lookup-key renodex-mode-map (kbd "C-c C-R d"))
+              #'renodex-status)))
 
 (provide 'renodex-test)
 ;;; renodex-test.el ends here

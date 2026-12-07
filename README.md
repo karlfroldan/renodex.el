@@ -53,6 +53,31 @@ automatically.
    | `C-c C-R x`   | `renodex-start-emulation` | send `start`                        |
    | `C-c C-R p`   | `renodex-pause-emulation` | send `pause`                        |
    | `C-c C-R q`   | `renodex-quit`            | send `quit` and clean up            |
+   | `C-c C-R u`   | `renodex-uart-terminal`   | open a UART terminal (see below)    |
+   | `C-c C-R d`   | `renodex-status`          | open the status dashboard           |
+
+### UART terminal
+
+`C-c C-R u` (`renodex-uart-terminal`) asks for a peripheral (completion is
+built from the `peripherals` output), then sends
+`emulation CreateServerSocketTerminal` + `connector Connect` to the Monitor
+and opens a comint buffer `*renodex-uart-<name>*` connected to the socket.
+Type into it to send bytes to the emulated UART; guest output appears in the
+buffer.  `C-c C-R k` in that buffer (`renodex-uart-disconnect`) disconnects
+and closes it.
+
+### Status dashboard
+
+`C-c C-R d` (`renodex-status`) opens `*renodex-status*` showing:
+
+- machines (from `mach`) — click a machine to `mach set` it,
+- current virtual/real time (`currentTime`),
+- the `peripherals` tree — click a peripheral name to inspect it in the
+  Monitor,
+- `Save snapshot` / `Load snapshot` buttons (`emulation Save/Load @...`).
+
+`g` refreshes; the buffer also auto-refreshes every
+`renodex-status-refresh-interval` seconds (default 2, 0 disables).
 
 ### Example session
 
@@ -76,6 +101,11 @@ C-c C-R q                  ; quit
       the prompt to `(machine-0) `.
 - [ ] From the `.resc` buffer, `C-c C-R i` loads the script, `C-c C-R x`
       starts the emulation, `C-c C-R q` quits Renode.
+- [ ] `C-c C-R d` opens the status dashboard: machines, time, peripherals
+      tree with clickable names, snapshot buttons.
+- [ ] `C-c C-R u`, pick `uart`: a `*renodex-uart-uart*` buffer opens; guest
+      UART output appears there, typing sends bytes to the guest.
+      `C-c C-R k` disconnects.
 
 ## Tests
 
@@ -88,5 +118,5 @@ emacs -Q --batch -L . -l test/renodex-test.el -f ert-run-tests-batch-and-exit
 - The Monitor port is fixed (`renodex-port`, default 5555); `-P 0`
   auto-assignment is not usable because Renode logs the configured port,
   not the assigned one.
-- Projectile/project.el and realgud integration, UART terminals and a
-  status dashboard are planned but not implemented yet.
+- Projectile/project.el and realgud integration are planned but not
+  implemented yet.
