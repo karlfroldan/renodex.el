@@ -25,7 +25,7 @@
   "Name or path of the Renode executable."
   :type 'string)
 
-(defcustom renodex-port 1234
+(defcustom renodex-port 5555
   "TCP port on which the Renode Monitor listens when run headless."
   :type 'natnum)
 
@@ -62,15 +62,15 @@
 
 (defvar renodex-mode-map
   (let ((map (make-sparse-keymap)))
-    (define-key map (kbd "C-c C-s") #'renodex-start)
-    (define-key map (kbd "C-c C-i") #'renodex-include-script)
-    (define-key map (kbd "C-c C-r") #'renodex-send-region)
-    (define-key map (kbd "C-c C-b") #'renodex-send-buffer)
-    (define-key map (kbd "C-c C-m") #'renodex-send-command)
-    (define-key map (kbd "C-c C-v") #'renodex-show-monitor)
-    (define-key map (kbd "C-c C-x") #'renodex-start-emulation)
-    (define-key map (kbd "C-c C-p") #'renodex-pause-emulation)
-    (define-key map (kbd "C-c C-q") #'renodex-quit)
+    (define-key map (kbd "C-c C-R s") #'renodex-start)
+    (define-key map (kbd "C-c C-R i") #'renodex-include-script)
+    (define-key map (kbd "C-c C-R r") #'renodex-send-region)
+    (define-key map (kbd "C-c C-R b") #'renodex-send-buffer)
+    (define-key map (kbd "C-c C-R m") #'renodex-send-command)
+    (define-key map (kbd "C-c C-R v") #'renodex-show-monitor)
+    (define-key map (kbd "C-c C-R x") #'renodex-start-emulation)
+    (define-key map (kbd "C-c C-R p") #'renodex-pause-emulation)
+    (define-key map (kbd "C-c C-R q") #'renodex-quit)
     map)
   "Keymap shared by all renodex major modes.")
 

@@ -11,8 +11,8 @@
 ;;
 ;; Quickstart: open a .resc file, then M-x renodex-start.  The Renode log
 ;; appears in *renodex-log* and the Monitor in *renodex-monitor*.  From a
-;; .resc buffer use C-c C-i to include the current file, C-c C-x to start
-;; the emulation, C-c C-p to pause and C-c C-q to quit.
+;; .resc buffer use C-c C-R i to include the current file, C-c C-R x to
+;; start the emulation, C-c C-R p to pause and C-c C-R q to quit.
 
 ;;; Code:
 

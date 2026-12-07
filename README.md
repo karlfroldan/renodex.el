@@ -12,7 +12,14 @@ Requires Emacs 29.1+ and a `renode` executable on `PATH`.
 
 ## Install
 
-Clone this repository and add it to your `load-path`:
+With straight.el:
+
+```elisp
+(straight-use-package
+ '(renodex :type git :host github :repo "karlfroldan/renodex.el"))
+```
+
+or manually, by cloning this repository and adding it to your `load-path`:
 
 ```elisp
 (add-to-list 'load-path "/path/to/renodex.el")
@@ -32,28 +39,29 @@ automatically.
    with `C-u`, pick any script.
 2. In the `*renodex-monitor*` buffer, type Monitor commands and press
    `RET` (prompts look like `(monitor) ` / `(machine-0) `).
-3. From a `.resc`/`.repl` buffer, or anywhere the keymap is active:
+3. From a `.resc`/`.repl` buffer, or anywhere the keymap is active
+   (prefix `C-c C-R`):
 
-   | Key       | Command                  | Action                              |
-   |-----------|--------------------------|-------------------------------------|
-   | `C-c C-s` | `renodex-start`          | start Renode                        |
-   | `C-c C-i` | `renodex-include-script` | send `include @<current file>`      |
-   | `C-c C-r` | `renodex-send-region`    | send selected lines to the Monitor  |
-   | `C-c C-b` | `renodex-send-buffer`    | send the whole buffer to the Monitor|
-   | `C-c C-m` | `renodex-send-command`   | send an arbitrary Monitor command   |
-   | `C-c C-v` | `renodex-show-monitor`   | switch to the Monitor buffer        |
-   | `C-c C-x` | `renodex-start-emulation`| send `start`                        |
-   | `C-c C-p` | `renodex-pause-emulation`| send `pause`                       |
-   | `C-c C-q` | `renodex-quit`           | send `quit` and clean up            |
+   | Key           | Command                   | Action                              |
+   |---------------|---------------------------|-------------------------------------|
+   | `C-c C-R s`   | `renodex-start`           | start Renode                        |
+   | `C-c C-R i`   | `renodex-include-script`  | send `include @<current file>`      |
+   | `C-c C-R r`   | `renodex-send-region`     | send selected lines to the Monitor  |
+   | `C-c C-R b`   | `renodex-send-buffer`     | send the whole buffer to the Monitor|
+   | `C-c C-R m`   | `renodex-send-command`    | send an arbitrary Monitor command   |
+   | `C-c C-R v`   | `renodex-show-monitor`    | switch to the Monitor buffer        |
+   | `C-c C-R x`   | `renodex-start-emulation` | send `start`                        |
+   | `C-c C-R p`   | `renodex-pause-emulation` | send `pause`                        |
+   | `C-c C-R q`   | `renodex-quit`            | send `quit` and clean up            |
 
 ### Example session
 
 ```elisp
 ;; in a buffer visiting demo.resc:
 M-x renodex-start          ; loads demo.resc, opens *renodex-monitor*
-C-c C-x                    ; start the emulation
-C-c C-p                    ; pause
-C-c C-q                    ; quit
+C-c C-R x                  ; start the emulation
+C-c C-R p                  ; pause
+C-c C-R q                  ; quit
 ```
 
 ## Manual test checklist
@@ -66,8 +74,8 @@ C-c C-q                    ; quit
       `*renodex-monitor*` shows the `(monitor) ` prompt.
 - [ ] In the Monitor, `help start` prints usage; `mach create` changes
       the prompt to `(machine-0) `.
-- [ ] From the `.resc` buffer, `C-c C-i` loads the script, `C-c C-x`
-      starts the emulation, `C-c C-q` quits Renode.
+- [ ] From the `.resc` buffer, `C-c C-R i` loads the script, `C-c C-R x`
+      starts the emulation, `C-c C-R q` quits Renode.
 
 ## Tests
 
@@ -77,7 +85,7 @@ emacs -Q --batch -L . -l test/renodex-test.el -f ert-run-tests-batch-and-exit
 
 ## Notes and limitations
 
-- The Monitor port is fixed (`renodex-port`, default 1234); `-P 0`
+- The Monitor port is fixed (`renodex-port`, default 5555); `-P 0`
   auto-assignment is not usable because Renode logs the configured port,
   not the assigned one.
 - Projectile/project.el and realgud integration, UART terminals and a
