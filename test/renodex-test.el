@@ -160,5 +160,88 @@
   (should (eq (lookup-key renodex-mode-map (kbd "C-c C-R d"))
               #'renodex-status)))
 
+;;; Completion parsers and capf
+
+(ert-deftest renodex-test-parse-help-table ()
+  (let ((output "Available commands:\nName              | Description\n================================================================================\nhelp              : prints this help message or info about specified command.\nstart             : starts the emulation.\n"))
+    (should (equal (renodex--parse-help-table output)
+                   '(("help" . "prints this help message or info about specified command.")
+                     ("start" . "starts the emulation."))))))
+
+(ert-deftest renodex-test-parse-printenv ()
+  (let ((output "Variables:\n\tString bin = @x.elf (@x.elf)\n\tString name = Mi-V (\"Mi-V\")\nMacros:\n\treset\n\t\tsysbus LoadELF $bin\n"))
+    (should (equal (renodex--parse-printenv output)
+                   '(("bin" "name") . ("reset"))))))
+
+(ert-deftest renodex-test-parse-object-members ()
+  (let ((output "The following methods are available:\n - Void AddLineHook (String contains, String pythonScript)\n - Void WriteWordUsingByte (Int64 address, UInt16 value)\nThe following properties are available:\n - UInt32 BaudRate\n"))
+    (should (equal (renodex--parse-object-members output)
+                   '(("AddLineHook" . "String contains, String pythonScript")
+                     ("WriteWordUsingByte" . "Int64 address, UInt16 value")
+                     ("BaudRate" . ""))))))
+
+(ert-deftest renodex-test-capf-command-position ()
+  (with-temp-buffer
+    (renodex-resc-mode)
+    (insert "st")
+    (let ((result (renodex-completion-at-point)))
+      (should result)
+      (should (equal (nth 0 result) 1))
+      (should (member "start" (nth 2 result)))
+      (should (member "sysbus" (nth 2 result))))))
+
+(ert-deftest renodex-test-capf-dollar ()
+  (with-temp-buffer
+    (renodex-resc-mode)
+    (insert "$re")
+    (let ((result (renodex-completion-at-point)))
+      (should (equal (list (nth 0 result) (nth 1 result)) '(2 4))))))
+
+(ert-deftest renodex-test-capf-at-path ()
+  (let ((dir (make-temp-file "renodex-test" t)))
+    (unwind-protect
+        (with-temp-buffer
+          (renodex-resc-mode)
+          (setq default-directory (file-name-as-directory dir))
+          (insert "include @scr")
+          (write-region "" nil (expand-file-name "script.resc" dir))
+          (renodex-refresh-completion-cache)
+          (let ((result (renodex-completion-at-point)))
+            (should (equal (nth 0 result) 10))
+            (should (member "script.resc" (nth 2 result)))))
+      (delete-directory dir t))))
+
+(ert-deftest renodex-test-capf-repl-keywords ()
+  (with-temp-buffer
+    (renodex-repl-mode)
+    (insert "uart0: UART.X @ sysbus 0x0\nus")
+    (let ((result (renodex-completion-at-point)))
+      (should (member "using" (nth 2 result)))
+      (should (member "uart0" (nth 2 result))))))
+
+(ert-deftest renodex-test-cache-expiry ()
+  (let ((renodex-completion-cache-ttl 0)
+        (calls 0))
+    (renodex-refresh-completion-cache)
+    (dotimes (_ 2)
+      (renodex--cached 'test-key (lambda () (cl-incf calls) 'value)))
+    (should (= calls 2))))
+
+(ert-deftest renodex-test-describe-keymap ()
+  (should (eq (lookup-key renodex-mode-map (kbd "C-c C-R h"))
+              #'renodex-describe)))
+
+(ert-deftest renodex-test-mode-wiring ()
+  (with-temp-buffer
+    (renodex-resc-mode)
+    (should (memq #'renodex-completion-at-point completion-at-point-functions))
+    (should (memq #'renodex-eldoc eldoc-documentation-functions))
+    (should-not (and (boundp 'company-backends)
+                     (memq 'company-capf company-backends)))
+    (setq company-backends nil)
+    (cl-letf (((symbol-function 'company-capf) #'ignore))
+      (renodex--setup-completion)
+      (should (memq 'company-capf company-backends)))))
+
 (provide 'renodex-test)
 ;;; renodex-test.el ends here

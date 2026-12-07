@@ -55,6 +55,26 @@ automatically.
    | `C-c C-R q`   | `renodex-quit`            | send `quit` and clean up            |
    | `C-c C-R u`   | `renodex-uart-terminal`   | open a UART terminal (see below)    |
    | `C-c C-R d`   | `renodex-status`          | open the status dashboard           |
+   | `C-c C-R h`   | `renodex-describe`        | full Monitor `help` for symbol at point |
+
+### Completion and help
+
+In `.resc`, `.repl` and Monitor buffers, `completion-at-point` (`TAB`)
+completes:
+
+- Monitor commands, aliases and object roots (static, always available),
+- live peripheral names, machine names and `$variables`/macros (queried from
+  the running Monitor via `peripherals`/`mach`/`printenv`, cached for
+  `renodex-completion-cache-ttl` seconds; `M-x renodex-refresh-completion-cache`
+  to invalidate),
+- methods and properties of an object after `sysbus.uart ` etc., with
+  signatures as annotations,
+- file paths after `@` (against the Monitor's `PATH`, the project root via
+  built-in `project.el`, the buffer's directory and CWD).
+
+If company-mode is installed, `company-capf` is added automatically
+(no hard dependency). Eldoc shows the first line of `help <symbol>`;
+`C-c C-R h` (`renodex-describe`) pops the full help text.
 
 ### UART terminal
 
@@ -106,6 +126,10 @@ C-c C-R q                  ; quit
 - [ ] `C-c C-R u`, pick `uart`: a `*renodex-uart-uart*` buffer opens; guest
       UART output appears there, typing sends bytes to the guest.
       `C-c C-R k` disconnects.
+- [ ] In a `.resc` buffer, `TAB` on `ua` completes to `uart`; after
+      `sysbus.uart ` it offers methods like `DumpHistoryBuffer`; after
+      `include @platforms/cpus/mi` it completes `miv.repl`.  Eldoc shows
+      command descriptions; `C-c C-R h` on `start` shows its full help.
 
 ## Tests
 

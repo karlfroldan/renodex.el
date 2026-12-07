@@ -22,6 +22,7 @@
 (require 'renodex-monitor)
 (require 'renodex-process)
 (require 'renodex-extras)
+(require 'renodex-completion)
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.resc\\'" . renodex-resc-mode))
