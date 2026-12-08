@@ -13,7 +13,8 @@
 
 (defvar renodex-resc-mode-syntax-table
   (let ((table (make-syntax-table)))
-    (modify-syntax-entry ?# "<" table)
+    (modify-syntax-entry ?\n "> b" table)
+    (modify-syntax-entry ?# "< b" table)
     (modify-syntax-entry ?\" "\"" table)
     (modify-syntax-entry ?' "\"" table)
     table)
@@ -42,7 +43,7 @@
 
 (defconst renodex-resc--colon-comment-rules
   (syntax-propertize-rules
-   ("\\(?:\\`\\|[ \t]\\)\\(:\\)" (1 "<")))
+   ("\\(?:\\`\\|[ \t]\\)\\(:\\)" (1 "< b")))
   "Mark a : at the start of a line or after whitespace as a comment starter.
 This matches Tokenizer.cs, where ^:.* is a comment token, while keeping
 colons inside literals (e.g. @https://... or 1:23:45) untouched.")

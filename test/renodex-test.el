@@ -69,6 +69,36 @@
 (renodex-test-deftest-face renodex-test-resc-macro-name
   renodex-resc-mode "runMacro $reset\n" "$reset" font-lock-variable-name-face)
 
+;;; Regression: a comment must not swallow following lines
+
+(ert-deftest renodex-test-resc-comment-does-not-leak ()
+  (dolist (snippet '("# c\nmach create\n"
+                     ":name: x\nmach create\n"
+                     "start # note\nmach create\n"))
+    (with-temp-buffer
+      (renodex-resc-mode)
+      (insert snippet)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (search-forward "mach")
+      (should (eq (get-char-property (match-beginning 0) 'face)
+                  'font-lock-keyword-face))
+      (should-not (nth 4 (syntax-ppss (match-beginning 0)))))))
+
+(ert-deftest renodex-test-repl-comment-does-not-leak ()
+  (dolist (snippet '("// c\nuart: UART.X @ sysbus 0x0\n"
+                     "/* c */\nuart: UART.X @ sysbus 0x0\n"
+                     "uart: UART.X @ sysbus 0x0\n    // c\n    size: 0x10\n"))
+    (with-temp-buffer
+      (renodex-repl-mode)
+      (insert snippet)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (search-forward-regexp "uart\\|size")
+      (should-not (eq (get-char-property (match-beginning 0) 'face)
+                      'font-lock-comment-face))
+      (should-not (nth 4 (syntax-ppss (match-beginning 0)))))))
+
 ;;; REPL font-lock
 
 (renodex-test-deftest-face renodex-test-repl-entry
