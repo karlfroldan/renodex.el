@@ -2,26 +2,14 @@
 
 ;;; Commentary:
 
-;; Shared defcustoms, keyword tables (taken from the Renode sources in
-;; renode/) and the keymap used by all renodex modes.
+;; Keyword tables (taken from the Renode sources in renode/) shared by the
+;; renodex major modes and completion.
 
 ;;; Code:
 
 (defgroup renodex nil
   "Emacs integration for the Renode simulation framework."
-  :group 'processes)
-
-(defcustom renodex-program "renode"
-  "Name or path of the Renode executable."
-  :type 'string)
-
-(defcustom renodex-port 5555
-  "TCP port on which the Renode Monitor listens when run headless."
-  :type 'natnum)
-
-(defcustom renodex-extra-args nil
-  "Additional command line arguments passed to Renode on start."
-  :type '(repeat string))
+  :group 'languages)
 
 (defconst renodex-resc-commands
   '("alias" "allowPrivates" "analyzers" "autoSave" "commandFromHistory"
@@ -61,24 +49,6 @@
 (defun renodex--words-regexp (words)
   "Return a regexp matching one of WORDS as a whole word, capturing it."
   (concat "\\<\\(" (regexp-opt words) "\\)\\_>"))
-
-(defvar renodex-mode-map
-  (let ((map (make-sparse-keymap)))
-    (dolist (binding '(("s" . renodex-start)
-                       ("i" . renodex-include-script)
-                       ("r" . renodex-send-region)
-                       ("b" . renodex-send-buffer)
-                       ("m" . renodex-send-command)
-                       ("v" . renodex-show-monitor)
-                       ("x" . renodex-start-emulation)
-                       ("p" . renodex-pause-emulation)
-                       ("q" . renodex-quit)
-                       ("u" . renodex-uart-terminal)
-                       ("d" . renodex-status)
-                       ("h" . renodex-describe)))
-      (define-key map (kbd (concat "C-c C-R " (car binding))) (cdr binding)))
-    map)
-  "Keymap shared by all renodex major modes.")
 
 (provide 'renodex-vars)
 ;;; renodex-vars.el ends here

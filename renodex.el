@@ -5,23 +5,16 @@
 
 ;;; Commentary:
 
-;; renodex provides major modes for Renode script (.resc) and platform
-;; description (.repl) files, and runs Renode headless from Emacs with a
-;; comint buffer connected to its Monitor socket.
-;;
-;; Quickstart: open a .resc file, then M-x renodex-start.  The Renode log
-;; appears in *renodex-log* and the Monitor in *renodex-monitor*.  From a
-;; .resc buffer use C-c C-R i to include the current file, C-c C-R x to
-;; start the emulation, C-c C-R p to pause and C-c C-R q to quit.
+;; renodex provides major modes with syntax highlighting for Renode
+;; scripts (.resc) and platform description files (.repl), plus
+;; completion-at-point for Monitor commands, $variables, @-paths and
+;; REPL keywords.
 
 ;;; Code:
 
 (require 'renodex-vars)
 (require 'renodex-resc)
 (require 'renodex-repl)
-(require 'renodex-monitor)
-(require 'renodex-process)
-(require 'renodex-extras)
 (require 'renodex-completion)
 
 ;;;###autoload

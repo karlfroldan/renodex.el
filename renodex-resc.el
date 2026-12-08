@@ -49,11 +49,8 @@ colons inside literals (e.g. @https://... or 1:23:45) untouched.")
 
 ;;;###autoload
 (define-derived-mode renodex-resc-mode prog-mode "RESC"
-  "Major mode for Renode Monitor scripts (.resc).
-
-\\{renodex-mode-map}"
+  "Major mode for Renode Monitor scripts (.resc)."
   :syntax-table renodex-resc-mode-syntax-table
-  :keymap renodex-mode-map
   (setq-local syntax-propertize-function renodex-resc--colon-comment-rules)
   (setq-local font-lock-defaults '(renodex-resc--font-lock-keywords))
   (setq-local comment-start "#")

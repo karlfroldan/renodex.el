@@ -1,28 +1,22 @@
-;;; renodex-completion.el --- Completion and help for renodex -*- lexical-binding: t; -*-
+;;; renodex-completion.el --- Completion for renodex -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; Completion-at-point for Renode Monitor commands, peripherals, object
-;; methods, variables and @-paths.  Candidates come from a static command
-;; list plus the live Monitor (via `renodex-monitor-eval'), cached with a
-;; TTL.  Works with built-in `completion-at-point' and with company-mode
-;; through `company-capf' when company is installed (soft dependency).
+;; Completion-at-point for Renode Monitor commands, $variables and @-paths
+;; in .resc files, and REPL keywords and entry names in .repl files.
+;; All candidates are static or buffer-local; no running Renode is needed.
 ;;
-;; Eldoc shows the first line of `help <symbol>'; `renodex-describe'
-;; shows the full help text in a popup buffer.
+;; Works with built-in `completion-at-point' and with company-mode through
+;; `company-capf' when company is installed (soft dependency, no LSP).
 
 ;;; Code:
 
 (require 'cl-lib)
 (require 'project nil t)
 (require 'renodex-vars)
-(require 'renodex-monitor)
-
-(declare-function renodex--parse-peripherals "renodex-extras")
-(declare-function renodex--parse-machines "renodex-extras")
 
 (defcustom renodex-completion-cache-ttl 5
-  "Seconds to cache live completion data from the Monitor."
+  "Seconds to cache @-path file listings."
   :group 'renodex
   :type 'number)
 
@@ -43,112 +37,13 @@
       (cdr (setf (alist-get key renodex--completion-cache)
                  (cons now (funcall producer)))))))
 
-(defun renodex--monitor-query (command parser &optional timeout)
-  "Run COMMAND on the Monitor and parse its output with PARSER.
-Return nil when not connected."
-  (when (renodex-monitor-process)
-    (funcall parser (renodex-monitor-eval command timeout))))
-
-;;; Parsers
-
-(defconst renodex--help-line-regexp
-  "^\\([0-9A-Za-z_?]+\\) *: \\(.*\\)$"
-  "Regexp matching a command line in `help' output.")
-
-(defun renodex--parse-help-table (output)
-  "Parse `help' OUTPUT into an alist of (COMMAND . DESCRIPTION)."
-  (renodex--parse-matches renodex--help-line-regexp output))
-
-(defconst renodex--printenv-var-regexp
-  "^\t[A-Za-z0-9_.]+ \\([0-9A-Za-z_.]+\\) = "
-  "Regexp matching a variable line in `printenv' output.")
-
-(defconst renodex--printenv-macro-regexp
-  "^\t\\([0-9A-Za-z_.]+\\)$"
-  "Regexp matching a macro name line in `printenv' output.")
-
-(defun renodex--parse-printenv (output)
-  "Parse `printenv' OUTPUT into (VARIABLES . MACROS), name lists."
-  (let ((variables nil) (macros nil) (section nil))
-    (with-temp-buffer
-      (insert output)
-      (goto-char (point-min))
-      (while (not (eobp))
-        (cond
-         ((looking-at-p "^Variables:") (setq section 'vars))
-         ((looking-at-p "^Macros:") (setq section 'macros))
-         ((eq section 'vars)
-          (when (looking-at renodex--printenv-var-regexp)
-            (push (match-string 1) variables)))
-         ((eq section 'macros)
-          (when (looking-at renodex--printenv-macro-regexp)
-            (push (match-string 1) macros))))
-        (forward-line 1)))
-    (cons (nreverse variables) (nreverse macros))))
-
-(defconst renodex--method-line-regexp
-  "^ - [^ ]+ \\([0-9A-Za-z_]+\\)\\(?: (\\(.*\\))\\)?$"
-  "Regexp matching a method or property line in object introspection output.")
-
-(defun renodex--parse-object-members (output)
-  "Parse bare-object OUTPUT into an alist of (NAME . SIGNATURE)."
-  (mapcar (lambda (cell) (cons (car cell) (or (cdr cell) "")))
-          (renodex--parse-matches renodex--method-line-regexp output)))
-
-;;; Live candidate sources
-
-(defun renodex--help-table ()
-  "Cached alist of (COMMAND . DESCRIPTION) from `help'."
-  (renodex--cached 'help-table
-                   (lambda ()
-                     (renodex--monitor-query "help"
-                                             #'renodex--parse-help-table 10))))
-
-(defun renodex--live-peripherals ()
-  "Cached list of peripheral names from `peripherals'."
-  (renodex--cached 'peripherals
-                   (lambda ()
-                     (mapcar #'car (renodex--monitor-query
-                                    "peripherals" #'renodex--parse-peripherals)))))
-
-(defun renodex--live-machines ()
-  "Cached list of machine names from `mach'."
-  (renodex--cached 'machines
-                   (lambda ()
-                     (mapcar #'cdr (renodex--monitor-query
-                                    "mach" #'renodex--parse-machines)))))
-
-(defun renodex--live-variables ()
-  "Cached cons (VARIABLES . MACROS) from `printenv', or nil if not connected."
-  (renodex--cached 'printenv
-                   (lambda ()
-                     (renodex--monitor-query "printenv"
-                                             #'renodex--parse-printenv))))
-
-(defun renodex--object-members (object)
-  "Cached alist of (MEMBER . SIGNATURE) for OBJECT."
-  (renodex--cached (intern (concat "object-" object))
-                   (lambda ()
-                     (renodex--monitor-query object
-                                             #'renodex--parse-object-members 10))))
-
-(defun renodex--renode-path-dirs ()
-  "Directories of the Monitor's internal PATH, or nil."
-  (renodex--cached 'renode-path-dirs
-                   (lambda ()
-                     (when-let ((out (renodex--monitor-query "path" #'identity)))
-                       (when (string-match "Current 'PATH' value is: \\(.*\\)"
-                                           out)
-                         (cl-remove-if-not
-                          #'file-directory-p
-                          (split-string (match-string 1 out) ";" t)))))))
+;;; @-path completion
 
 (defun renodex--path-dirs ()
   "Directories to complete @-paths against."
   (delete-dups
    (mapcar #'expand-file-name
-           (append (renodex--renode-path-dirs)
-                   (when (buffer-file-name)
+           (append (when (buffer-file-name)
                      (list (file-name-directory (buffer-file-name))))
                    (when-let ((project (and (fboundp 'project-current)
                                             (project-current))))
@@ -172,54 +67,16 @@ Return nil when not connected."
     (cl-remove-if-not (lambda (f) (string-prefix-p prefix f))
                       (delete-dups files))))
 
-;;; CAPF
+;;; Buffer-local sources
 
-(defun renodex--dotted-symbol ()
-  (save-excursion
-    (let ((end (progn (skip-chars-forward "0-9A-Za-z_.$") (point)))
-          (start (progn (skip-chars-backward "0-9A-Za-z_.$") (point))))
-      (when (> end start)
-        (buffer-substring-no-properties start end)))))
-
-(defun renodex--command-position-p (start)
-  "Non-nil if START is at a command position (only whitespace/; before it)."
-  (string-match-p "\\`[ \t;]*\\'"
-                  (buffer-substring-no-properties (line-beginning-position) start)))
-
-(defun renodex--object-before-point ()
-  "Object token before the current symbol, or nil."
-  (save-excursion
-    (skip-chars-backward " \t")
-    (let ((end (point)))
-      (skip-chars-backward "0-9A-Za-z_.")
-      (let ((obj (string-trim-right
-                  (buffer-substring-no-properties (point) end) "\\.")))
-        (when (and (> (length obj) 0)
-                   (or (bolp) (memq (char-before) '(?\s ?\t ?\;))))
-          obj)))))
-
-(defun renodex--annotate (table)
-  "Return an annotation function looking descriptions up in TABLE (alist)."
-  (lambda (candidate)
-    (when-let ((desc (cdr (assoc candidate table))))
-      (concat " " desc))))
-
-(defun renodex--help-text (candidate)
-  "Return Monitor `help' text for CANDIDATE, live or from the static table."
-  (or (renodex--monitor-query (concat "help " candidate) #'identity 10)
-      (cdr (assoc candidate (renodex--help-table)))))
-
-(defun renodex--help-doc-buffer (candidate)
-  "Return a buffer with the Monitor `help' output for CANDIDATE."
-  (let ((buffer (get-buffer-create "*renodex-help*"))
-        (text (renodex--help-text candidate)))
-    (with-current-buffer buffer
-      (let ((inhibit-read-only t))
-        (erase-buffer)
-        (insert (or text (format "No help available for %s" candidate)))
-        (goto-char (point-min))
-        (special-mode))
-      buffer)))
+(defun renodex--buffer-variables ()
+  "$variables and macros mentioned in the current buffer, without the $."
+  (let ((vars nil))
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward "\\$\\([0-9A-Za-z_.]+\\)" nil t)
+        (push (match-string 1) vars)))
+    (delete-dups (nreverse vars))))
 
 (defun renodex--repl-entry-names ()
   "Entry names defined in the current .repl buffer."
@@ -230,10 +87,17 @@ Return nil when not connected."
         (push (match-string 1) names)))
     (nreverse names)))
 
+;;; CAPF
+
+(defun renodex--command-position-p (start)
+  "Non-nil if START is at a command position (only whitespace/; before it)."
+  (string-match-p "\\`[ \t;]*\\'"
+                  (buffer-substring-no-properties (line-beginning-position) start)))
+
 (defun renodex-completion-at-point ()
   "Completion-at-point function for renodex modes.
-Completes Monitor commands, peripherals, machines, variables, object
-members and @-paths."
+Completes Monitor commands, $variables and @-paths in .resc buffers;
+REPL keywords and entry names in .repl buffers."
   (cond
    ;; @-path completion
    ((looking-back "@\\([^ \t\n;]*\\)" (line-beginning-position))
@@ -242,67 +106,29 @@ members and @-paths."
           :category 'file))
    ;; $variable / $macro completion
    ((looking-back "\\$\\([0-9A-Za-z_.]*\\)" (line-beginning-position))
-    (let ((vars (renodex--live-variables)))
-      (list (match-beginning 1) (point)
-            (append (car vars) (cdr vars)))))
-   ;; command or method position
+    (list (match-beginning 1) (point) (renodex--buffer-variables)))
+   ;; command position
    (t
     (let ((symbol-start (save-excursion
                           (skip-chars-backward "0-9A-Za-z_.")
                           (point))))
-      (if (renodex--command-position-p symbol-start)
-          (let* ((table (renodex--help-table))
-                 (candidates
-                  (if (derived-mode-p 'renodex-repl-mode)
-                      (append renodex-repl-keywords (renodex--repl-entry-names))
-                    (append renodex-resc-commands renodex-resc-aliases
-                            renodex-resc-roots
-                            (renodex--live-peripherals)
-                            (renodex--live-machines)))))
-            (list symbol-start (point)
-                  (delete-dups candidates)
-                  :annotation-function (renodex--annotate table)
-                  :company-doc-buffer #'renodex--help-doc-buffer))
-        ;; method/member position: the token before the current symbol is the object
-        (when-let ((object (save-excursion
-                             (goto-char symbol-start)
-                             (renodex--object-before-point))))
-          (let ((members (renodex--object-members object)))
-            (when members
-              (list symbol-start (point)
-                    (mapcar #'car members)
-                    :annotation-function (renodex--annotate members)
-                    :company-doc-buffer #'renodex--help-doc-buffer)))))))))
-
-;;; Eldoc and describe
-
-(defun renodex-eldoc (callback &rest _ignored)
-  "Eldoc documentation for the symbol at point: first line of `help'."
-  (when (not (eq (char-before) ?$))
-    (when-let ((symbol (renodex--dotted-symbol)))
-      (let ((table (renodex--help-table)))
-        (when-let ((desc (cdr (assoc (car (split-string symbol "\\.")) table))))
-          (funcall callback (string-trim desc)))))))
-
-(defun renodex-describe (thing)
-  "Show Monitor `help' for THING (default: symbol at point) in a popup."
-  (interactive
-   (list (read-string "Describe: "
-                      (or (renodex--dotted-symbol) "")
-                      'renodex--command-history)))
-  (pop-to-buffer (renodex--help-doc-buffer thing)))
+      (when (renodex--command-position-p symbol-start)
+        (list symbol-start (point)
+              (delete-dups
+               (if (derived-mode-p 'renodex-repl-mode)
+                   (append renodex-repl-keywords (renodex--repl-entry-names))
+                 (append renodex-resc-commands renodex-resc-aliases
+                         renodex-resc-roots)))))))))
 
 ;;; Mode wiring
 
 (defun renodex--setup-completion ()
-  "Enable completion and eldoc in the current renodex buffer."
+  "Enable completion in the current renodex buffer."
   (add-hook 'completion-at-point-functions #'renodex-completion-at-point nil t)
-  (add-hook 'eldoc-documentation-functions #'renodex-eldoc nil t)
   (when (and (fboundp 'company-capf) (boundp 'company-backends))
     (setq-local company-backends (cons 'company-capf company-backends))))
 
-(dolist (hook '(renodex-resc-mode-hook renodex-repl-mode-hook
-                renodex-monitor-mode-hook))
+(dolist (hook '(renodex-resc-mode-hook renodex-repl-mode-hook))
   (add-hook hook #'renodex--setup-completion))
 
 (provide 'renodex-completion)

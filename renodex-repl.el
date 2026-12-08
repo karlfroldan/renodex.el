@@ -77,11 +77,8 @@ shallower than the previous line."
 
 ;;;###autoload
 (define-derived-mode renodex-repl-mode prog-mode "REPL"
-  "Major mode for Renode platform description files (.repl).
-
-\\{renodex-mode-map}"
+  "Major mode for Renode platform description files (.repl)."
   :syntax-table renodex-repl-mode-syntax-table
-  :keymap renodex-mode-map
   (setq-local font-lock-defaults '(renodex-repl--font-lock-keywords))
   (setq-local indent-line-function #'renodex-repl-indent-line)
   (setq-local indent-tabs-mode nil)

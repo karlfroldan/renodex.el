@@ -105,29 +105,6 @@
   renodex-repl-mode "ddr: Memory.MappedMemory @ sysbus 0x80000000\n"
   "0x80000000" font-lock-constant-face)
 
-;;; Process helpers
-
-(ert-deftest renodex-test-command-line ()
-  (should (equal (renodex--command nil)
-                 (list renodex-program "--disable-gui" "-p"
-                       "-P" (number-to-string renodex-port))))
-  (should (equal (renodex--command "/tmp/x.resc")
-                 (append (renodex--command nil) (list "/tmp/x.resc")))))
-
-(ert-deftest renodex-test-prompt-regexp ()
-  (should (string-match-p renodex-monitor-prompt-regexp "(monitor) "))
-  (should (string-match-p renodex-monitor-prompt-regexp "(machine-0) "))
-  (should (string-match-p renodex-monitor-prompt-regexp "(my-machine) "))
-  (should-not (string-match-p renodex-monitor-prompt-regexp "[INFO] log line")))
-
-(ert-deftest renodex-test-clean-output ()
-  (let ((raw (concat (decode-coding-string
-                      (unibyte-string 255 253 0 255 251 1 255 251 3 255 252 34)
-                      'utf-8-unix)
-                     "Renode, version 1.16.1\r\n\r\n(monitor) ")))
-    (should (equal (renodex--clean-output raw)
-                   "Renode, version 1.16.1\n\n(monitor) "))))
-
 ;;; REPL indentation
 
 (ert-deftest renodex-test-repl-indent ()
@@ -140,45 +117,7 @@
     (indent-for-tab-command)
     (should (eq (current-indentation) 4))))
 
-;;; Extras: parsing and keybindings
-
-(ert-deftest renodex-test-parse-peripherals ()
-  (let ((output "Available peripherals:\n\n  sysbus (SystemBus)\n  │   \n  ├── clint (CoreLevelInterruptor)\n  │       <0x44000000, 0x4400FFFF>\n  ├── uart (MiV_CoreUART)\n  │       <0x70001000, 0x70001017>\n  └── timer0 (MiV_CoreTimer)\n"))
-    (should (equal (renodex--parse-peripherals output)
-                   '(("clint" . "CoreLevelInterruptor")
-                     ("uart" . "MiV_CoreUART")
-                     ("timer0" . "MiV_CoreTimer"))))))
-
-(ert-deftest renodex-test-parse-machines ()
-  (let ((output "Current machine: machine-0\nAvailable machines:\n\t0: machine-0 [Mi-V]\n\t1: machine-1 \n"))
-    (should (equal (renodex--parse-machines output)
-                   '((0 . "machine-0") (1 . "machine-1"))))))
-
-(ert-deftest renodex-test-extras-keymap ()
-  (should (eq (lookup-key renodex-mode-map (kbd "C-c C-R u"))
-              #'renodex-uart-terminal))
-  (should (eq (lookup-key renodex-mode-map (kbd "C-c C-R d"))
-              #'renodex-status)))
-
-;;; Completion parsers and capf
-
-(ert-deftest renodex-test-parse-help-table ()
-  (let ((output "Available commands:\nName              | Description\n================================================================================\nhelp              : prints this help message or info about specified command.\nstart             : starts the emulation.\n"))
-    (should (equal (renodex--parse-help-table output)
-                   '(("help" . "prints this help message or info about specified command.")
-                     ("start" . "starts the emulation."))))))
-
-(ert-deftest renodex-test-parse-printenv ()
-  (let ((output "Variables:\n\tString bin = @x.elf (@x.elf)\n\tString name = Mi-V (\"Mi-V\")\nMacros:\n\treset\n\t\tsysbus LoadELF $bin\n"))
-    (should (equal (renodex--parse-printenv output)
-                   '(("bin" "name") . ("reset"))))))
-
-(ert-deftest renodex-test-parse-object-members ()
-  (let ((output "The following methods are available:\n - Void AddLineHook (String contains, String pythonScript)\n - Void WriteWordUsingByte (Int64 address, UInt16 value)\nThe following properties are available:\n - UInt32 BaudRate\n"))
-    (should (equal (renodex--parse-object-members output)
-                   '(("AddLineHook" . "String contains, String pythonScript")
-                     ("WriteWordUsingByte" . "Int64 address, UInt16 value")
-                     ("BaudRate" . ""))))))
+;;; Completion (capf)
 
 (ert-deftest renodex-test-capf-command-position ()
   (with-temp-buffer
@@ -193,9 +132,11 @@
 (ert-deftest renodex-test-capf-dollar ()
   (with-temp-buffer
     (renodex-resc-mode)
-    (insert "$re")
+    (insert "$bin?=\"x\"\n$re")
     (let ((result (renodex-completion-at-point)))
-      (should (equal (list (nth 0 result) (nth 1 result)) '(2 4))))))
+      (should (equal (list (nth 0 result) (nth 1 result)) '(12 14)))
+      (should (member "bin" (nth 2 result)))
+      (should (member "re" (nth 2 result))))))
 
 (ert-deftest renodex-test-capf-at-path ()
   (let ((dir (make-temp-file "renodex-test" t)))
@@ -227,15 +168,10 @@
       (renodex--cached 'test-key (lambda () (cl-incf calls) 'value)))
     (should (= calls 2))))
 
-(ert-deftest renodex-test-describe-keymap ()
-  (should (eq (lookup-key renodex-mode-map (kbd "C-c C-R h"))
-              #'renodex-describe)))
-
 (ert-deftest renodex-test-mode-wiring ()
   (with-temp-buffer
     (renodex-resc-mode)
     (should (memq #'renodex-completion-at-point completion-at-point-functions))
-    (should (memq #'renodex-eldoc eldoc-documentation-functions))
     (should-not (and (boundp 'company-backends)
                      (memq 'company-capf company-backends)))
     (setq company-backends nil)
