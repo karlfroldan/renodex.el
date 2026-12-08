@@ -21,19 +21,18 @@
   "Syntax table for `renodex-repl-mode'.")
 
 (defconst renodex-repl--keywords-regexp
-  (concat "\\<\\(" (regexp-opt renodex-repl-keywords) "\\)\\_>")
+  (renodex--words-regexp renodex-repl-keywords)
   "Regexp matching a reserved REPL keyword.")
 
 (defconst renodex-repl--booleans-regexp
-  (concat "\\<\\(" (regexp-opt renodex-repl-booleans) "\\)\\_>")
+  (renodex--words-regexp renodex-repl-booleans)
   "Regexp matching a REPL boolean literal.")
 
 (defconst renodex-repl--font-lock-keywords
   `((,renodex-repl--keywords-regexp 1 font-lock-keyword-face)
     (,(concat "\\<\\(?:init\\|preinit\\|reset\\)[ \t]+\\(add\\)\\s-*:")
      1 font-lock-keyword-face)
-    ("^\\(?:local[ \t]+\\)?\\([A-Za-z_][0-9A-Za-z_]*\\)[ \t]*:"
-     1 font-lock-function-name-face)
+    (,renodex--repl-entry-header-regexp 1 font-lock-function-name-face)
     ("^[ \t]+\\([A-Za-z_][0-9A-Za-z_]*\\)[ \t]*:"
      1 font-lock-variable-name-face)
     ("\\(?:^\\|[;{ \t]\\)new[ \t]+\\([0-9A-Za-z_.]+\\)"
@@ -41,9 +40,9 @@
     ("\\<[A-Z][0-9A-Za-z_]*\\(?:\\.[0-9A-Za-z_]+\\)+\\>"
      0 font-lock-type-face)
     (,renodex-repl--booleans-regexp 1 font-lock-constant-face)
-    ("\\<0x[0-9A-Fa-f_]+\\>" 0 font-lock-constant-face)
-    ("\\<[+-]?[0-9][0-9_]*\\(?:\\.[0-9]+\\)?\\>" 0 font-lock-constant-face)
-    ("<[^>\n]*>" 0 font-lock-constant-face)
+    ("\\<[+-]?\\(?:0x[0-9A-Fa-f_]+\\|[0-9][0-9_]*\\(?:\\.[0-9]+\\)?\\)\\>"
+     0 font-lock-constant-face)
+    (,renodex--angle-brackets-regexp 0 font-lock-constant-face)
     ("@\\|->" 0 font-lock-preprocessor-face))
   "Font-lock keywords for `renodex-repl-mode'.")
 
@@ -70,7 +69,7 @@ shallower than the previous line."
                    (if (or (string-suffix-p ":" trimmed)
                            (string-suffix-p "{" trimmed)
                            ;; an entry header: name: Type @ reg ...
-                           (string-match-p "^[A-Za-z_][0-9A-Za-z_]*[ \t]*:"
+                           (string-match-p renodex--repl-entry-header-regexp
                                            prev-text))
                        4 0)))))))
     (indent-line-to (max 0 (- base (if (string-prefix-p "}" (string-trim-left current))

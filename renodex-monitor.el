@@ -41,6 +41,26 @@
        (process-live-p renodex--monitor-process)
        renodex--monitor-process))
 
+(defun renodex--require-monitor ()
+  "Return the live Monitor process, signaling an error if not connected."
+  (or (renodex-monitor-process)
+      (user-error "Not connected to a Renode Monitor; run M-x renodex-start")))
+
+(defun renodex--parse-matches (regexp output)
+  "Parse OUTPUT with REGEXP into an alist of (group 1 . group 2)."
+  (with-temp-buffer
+    (insert output)
+    (goto-char (point-min))
+    (let ((result nil))
+      (while (re-search-forward regexp nil t)
+        (push (cons (match-string 1) (match-string 2)) result))
+      (nreverse result))))
+
+(defun renodex--comint-setup ()
+  "Common comint settings for renodex socket buffers."
+  (setq comint-process-echoes t)
+  (setq comint-scroll-to-bottom-on-input t))
+
 (defun renodex--clean-output (string)
   "Strip telnet IAC sequences and CR characters from decoded output STRING.
 The socket uses utf-8 coding, so undecodable IAC bytes arrive as raw-byte
@@ -64,7 +84,7 @@ via comint, and wake up `renodex-monitor-eval' when a prompt arrives."
       (save-excursion
         (goto-char (process-mark proc))
         (when (re-search-backward
-               (concat "^" renodex-monitor-prompt-core-regexp "$")
+               renodex-monitor-prompt-regexp
                renodex--eval-start t)
           (when (string-match-p
                  "\\`[ \t\n]*\\'"
@@ -108,27 +128,20 @@ NAME is the process name.  Return the network process."
 \\{renodex-mode-map}"
   :keymap renodex-mode-map
   (setq comint-prompt-regexp renodex-monitor-prompt-regexp)
-  (setq comint-process-echoes t)
-  (setq comint-scroll-to-bottom-on-input t)
-  (setq comint-move-point-for-output t))
+  (setq comint-move-point-for-output t)
+  (renodex--comint-setup))
 
 (defun renodex-monitor-send-string (string)
   "Send STRING as one Monitor command line."
-  (let ((proc (renodex-monitor-process)))
-    (unless proc
-      (user-error "Not connected to a Renode Monitor; run M-x renodex-start"))
-    (comint-send-string proc (concat string "\n"))))
+  (comint-send-string (renodex--require-monitor) (concat string "\n")))
 
 (defun renodex-monitor-eval (command &optional timeout)
   "Send COMMAND to the Monitor and return its output as a string.
 The echoed command line and the trailing prompt are stripped.
 TIMEOUT (default 5 seconds) bounds the wait for the next prompt."
-  (let ((proc (renodex-monitor-process)))
-    (unless proc
-      (user-error "Not connected to a Renode Monitor; run M-x renodex-start"))
+  (let ((proc (renodex--require-monitor)))
     (with-current-buffer (process-buffer proc)
       (let ((renodex--eval-waiting t)
-            (start (marker-position (process-mark proc)))
             (renodex--eval-start (marker-position (process-mark proc))))
         (renodex-monitor-send-string command)
         (with-timeout ((or timeout 5.0)
@@ -137,7 +150,8 @@ TIMEOUT (default 5 seconds) bounds the wait for the next prompt."
                               command))
           (while renodex--eval-waiting
             (sit-for 0.05)))
-        (let ((raw (buffer-substring-no-properties start (process-mark proc))))
+        (let ((raw (buffer-substring-no-properties renodex--eval-start
+                                                   (process-mark proc))))
           (string-trim
            (replace-regexp-in-string
             (concat renodex-monitor-prompt-core-regexp "[ \t\n]*\\'")

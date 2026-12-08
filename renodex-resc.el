@@ -32,9 +32,8 @@
      1 font-lock-builtin-face)
     ("\\$[0-9A-Za-z_.]+" 0 font-lock-variable-name-face)
     ("@\\(?:\\\\ \\|[^; \t\n]\\)+" 0 font-lock-doc-face)
-    ("<[^>\n]*>" 0 font-lock-constant-face)
-    ("\\<0x[0-9A-Fa-f_]+\\>" 0 font-lock-constant-face)
-    ("\\<[+-]?[0-9]+\\(?:\\.[0-9]+\\)?\\(?:e[+-]?[0-9]+\\)?\\>"
+    (,renodex--angle-brackets-regexp 0 font-lock-constant-face)
+    ("\\<[+-]?\\(?:0x[0-9A-Fa-f_]+\\|[0-9]+\\(?:\\.[0-9]+\\)?\\(?:e[+-]?[0-9]+\\)?\\)\\>"
      0 font-lock-constant-face)
     ("\\<\\(?:true\\|True\\|false\\|False\\|null\\)\\>" 0 font-lock-constant-face)
     ("\\(?:^\\|[; \t]\\)\\(?:macro\\|runMacro\\|set\\)[ \t]+\\([0-9A-Za-z_.]+\\)"

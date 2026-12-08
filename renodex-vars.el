@@ -11,19 +11,6 @@
   "Emacs integration for the Renode simulation framework."
   :group 'processes)
 
-(declare-function renodex-start "renodex-process")
-(declare-function renodex-include-script "renodex-monitor")
-(declare-function renodex-send-region "renodex-monitor")
-(declare-function renodex-send-buffer "renodex-monitor")
-(declare-function renodex-send-command "renodex-monitor")
-(declare-function renodex-show-monitor "renodex-monitor")
-(declare-function renodex-start-emulation "renodex-monitor")
-(declare-function renodex-pause-emulation "renodex-monitor")
-(declare-function renodex-quit "renodex-process")
-(declare-function renodex-uart-terminal "renodex-extras")
-(declare-function renodex-status "renodex-extras")
-(declare-function renodex-describe "renodex-completion")
-
 (defcustom renodex-program "renode"
   "Name or path of the Renode executable."
   :type 'string)
@@ -63,20 +50,33 @@
   '("true" "True" "false" "False")
   "Boolean literals of the REPL format.")
 
+(defconst renodex--angle-brackets-regexp
+  "<[^>\n]*>"
+  "Regexp matching an <...> literal in .resc and .repl files.")
+
+(defconst renodex--repl-entry-header-regexp
+  "^\\(?:local[ \t]+\\)?\\([A-Za-z_][0-9A-Za-z_]*\\)[ \t]*:"
+  "Regexp matching a REPL entry header at line start, capturing the entry name.")
+
+(defun renodex--words-regexp (words)
+  "Return a regexp matching one of WORDS as a whole word, capturing it."
+  (concat "\\<\\(" (regexp-opt words) "\\)\\_>"))
+
 (defvar renodex-mode-map
   (let ((map (make-sparse-keymap)))
-    (define-key map (kbd "C-c C-R s") #'renodex-start)
-    (define-key map (kbd "C-c C-R i") #'renodex-include-script)
-    (define-key map (kbd "C-c C-R r") #'renodex-send-region)
-    (define-key map (kbd "C-c C-R b") #'renodex-send-buffer)
-    (define-key map (kbd "C-c C-R m") #'renodex-send-command)
-    (define-key map (kbd "C-c C-R v") #'renodex-show-monitor)
-    (define-key map (kbd "C-c C-R x") #'renodex-start-emulation)
-    (define-key map (kbd "C-c C-R p") #'renodex-pause-emulation)
-    (define-key map (kbd "C-c C-R q") #'renodex-quit)
-    (define-key map (kbd "C-c C-R u") #'renodex-uart-terminal)
-    (define-key map (kbd "C-c C-R d") #'renodex-status)
-    (define-key map (kbd "C-c C-R h") #'renodex-describe)
+    (dolist (binding '(("s" . renodex-start)
+                       ("i" . renodex-include-script)
+                       ("r" . renodex-send-region)
+                       ("b" . renodex-send-buffer)
+                       ("m" . renodex-send-command)
+                       ("v" . renodex-show-monitor)
+                       ("x" . renodex-start-emulation)
+                       ("p" . renodex-pause-emulation)
+                       ("q" . renodex-quit)
+                       ("u" . renodex-uart-terminal)
+                       ("d" . renodex-status)
+                       ("h" . renodex-describe)))
+      (define-key map (kbd (concat "C-c C-R " (car binding))) (cdr binding)))
     map)
   "Keymap shared by all renodex major modes.")
 

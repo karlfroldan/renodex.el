@@ -13,6 +13,7 @@
 ;;; Code:
 
 (require 'comint)
+(require 'button)
 (require 'renodex-vars)
 (require 'renodex-monitor)
 
@@ -35,13 +36,7 @@
 
 (defun renodex--parse-peripherals (output)
   "Parse `peripherals' OUTPUT into an alist of (NAME . TYPE)."
-  (let ((result nil))
-    (with-temp-buffer
-      (insert output)
-      (goto-char (point-min))
-      (while (re-search-forward renodex--peripheral-line-regexp nil t)
-        (push (cons (match-string 1) (match-string 2)) result)))
-    (nreverse result)))
+  (renodex--parse-matches renodex--peripheral-line-regexp output))
 
 (defun renodex--peripheral-names ()
   "Return an alist of (NAME . TYPE) for the current machine."
@@ -56,8 +51,7 @@
 (define-derived-mode renodex-uart-mode comint-mode "Renodex UART"
   "Comint mode for a Renode peripheral exported over a socket."
   (setq comint-prompt-regexp "\\`\\'")
-  (setq comint-process-echoes t)
-  (setq comint-scroll-to-bottom-on-input t)
+  (renodex--comint-setup)
   (let ((map (make-sparse-keymap)))
     (set-keymap-parent map renodex-mode-map)
     (define-key map (kbd "C-c C-R k") #'renodex-uart-disconnect)
@@ -106,14 +100,8 @@ the Monitor, then connects a comint buffer to the socket."
 
 (defun renodex--parse-machines (output)
   "Parse `mach' OUTPUT into an alist of (INDEX . NAME)."
-  (let ((result nil))
-    (with-temp-buffer
-      (insert output)
-      (goto-char (point-min))
-      (while (re-search-forward renodex--machine-line-regexp nil t)
-        (push (cons (string-to-number (match-string 1)) (match-string 2))
-              result)))
-    (nreverse result)))
+  (mapcar (lambda (cell) (cons (string-to-number (car cell)) (cdr cell)))
+          (renodex--parse-matches renodex--machine-line-regexp output)))
 
 (defvar-local renodex--status-timer nil
   "Auto-refresh timer of the status buffer, if any.")
@@ -128,17 +116,12 @@ the Monitor, then connects a comint buffer to the socket."
     (setq renodex--status-timer
           (run-at-time renodex-status-refresh-interval
                        renodex-status-refresh-interval
-                       #'renodex-status-refresh-timer)))
+                       #'renodex-status-refresh)))
   (add-hook 'kill-buffer-hook
             (lambda ()
               (when renodex--status-timer
                 (cancel-timer renodex--status-timer)))
             nil t))
-
-(defun renodex-status-refresh-timer ()
-  "Refresh the status buffer if it is still alive."
-  (when (buffer-live-p (get-buffer "*renodex-status*"))
-    (renodex-status-refresh)))
 
 (defun renodex--insert-peripheral-buttons (output)
   "Insert `peripherals' OUTPUT, turning each peripheral name into a button."
@@ -146,16 +129,12 @@ the Monitor, then connects a comint buffer to the socket."
     (insert output)
     (goto-char (point-min))
     (while (re-search-forward renodex--peripheral-line-regexp nil t)
-      (let ((name (match-string 1))
-            (beg (match-beginning 1))
-            (end (match-end 1)))
-        (goto-char beg)
-        (delete-region beg end)
-        (insert-button name
-                       'action (lambda (_button)
-                                 (renodex-monitor-eval name)
-                                 (renodex-show-monitor))
-                       'follow-link t)))
+      (let ((name (match-string 1)))
+        (make-button (match-beginning 1) (match-end 1)
+                     'action (lambda (_button)
+                               (renodex-monitor-eval name)
+                               (renodex-show-monitor))
+                     'follow-link t)))
     (buffer-string)))
 
 (defun renodex-status-refresh ()
@@ -187,23 +166,22 @@ the Monitor, then connects a comint buffer to the socket."
                 "  (click a name to inspect it)\n")
         (insert (renodex--insert-peripheral-buttons peripherals))
         (insert "\n")
-        (insert-button "Save snapshot"
-                       'action (lambda (_button)
-                                 (renodex-monitor-eval
-                                  (format "emulation Save @%s"
-                                          (expand-file-name
-                                           (read-file-name "Save snapshot to: ")))))
-                       'follow-link t)
+        (renodex--insert-snapshot-button "Save snapshot" "Save"
+                                         "Save snapshot to: " nil)
         (insert "  ")
-        (insert-button "Load snapshot"
-                       'action (lambda (_button)
-                                 (renodex-monitor-eval
-                                  (format "emulation Load @%s"
-                                          (expand-file-name
-                                           (read-file-name "Load snapshot: "
-                                                           nil nil t)))))
-                       'follow-link t)
+        (renodex--insert-snapshot-button "Load snapshot" "Load"
+                                         "Load snapshot: " t)
         (insert "\n")))))
+
+(defun renodex--insert-snapshot-button (label verb prompt mustmatch)
+  "Insert button LABEL running `emulation VERB' on a file read with PROMPT."
+  (insert-button label
+                 'action (lambda (_button)
+                           (renodex-monitor-eval
+                            (format "emulation %s @%s" verb
+                                    (expand-file-name
+                                     (read-file-name prompt nil nil mustmatch)))))
+                 'follow-link t))
 
 (defun renodex-status ()
   "Open the renodex status dashboard."
